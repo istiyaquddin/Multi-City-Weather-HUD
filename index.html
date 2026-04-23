@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ATMO — Multi-City Weather HUD</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;600;800;900&family=Rajdhani:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/remixicon/4.5.0/remixicon.min.css" crossorigin="anonymous">
+<style>
+:root {
+  --cyan: #00f5ff;
+  --cyan-dim: rgba(0,245,255,0.12);
+  --cyan-mid: rgba(0,245,255,0.35);
+  --cyan-glow: rgba(0,245,255,0.6);
+  --amber: #ffb700;
+  --amber-dim: rgba(255,183,0,0.12);
+  --red: #ff3c5f;
+  --green: #39ff8a;
+  --green-dim: rgba(57,255,138,0.12);
+  --violet: #bf6fff;
+  --bg: #04080f;
+  --bg2: #060d1c;
+  --panel: rgba(0,16,36,0.9);
+  --panel2: rgba(0,24,50,0.7);
+  --border: rgba(0,245,255,0.18);
+  --border2: rgba(0,245,255,0.08);
+  --text-dim: rgba(0,245,255,0.45);
+  --text-muted: rgba(0,245,255,0.25);
+  --white: rgba(255,255,255,0.92);
+}
+
+*{margin:0;padding:0;box-sizing:border-box;}
+
+body {
+  min-height:100vh;
+  background:var(--bg);
+  font-family:'Share Tech Mono',monospace;
+  color:var(--cyan);
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:flex-start;
+  overflow-x:hidden;
+  padding:24px 16px 40px;
+  position:relative;
+}
+
+/* Animated grid */
+body::before {
+  content:'';
+  position:fixed;
+  inset:0;
+  background-image:
+    linear-gradient(rgba(0,245,255,0.03) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(0,245,255,0.03) 1px,transparent 1px);
+  background-size:48px 48px;
+  animation:gridMove 25s linear infinite;
+  pointer-events:none;
+  z-index:0;
+}
+
+/* Scanlines */
+body::after {
+  content:'';
+  position:fixed;
+  inset:0;
+  background:repeating-linear-gradient(0deg,transparent,transparent 3px,rgba(0,0,0,0.08) 3px,rgba(0,0,0,0.08) 4px);
+  pointer-events:none;
+  z-index:1000;
+}
+
+@keyframes gridMove{0%{transform:translateY(0)}100%{transform:translateY(48px)}}
+
+.orb{position:fixed;border-radius:50%;filter:blur(90px);pointer-events:none;z-index:0;}
+.orb-1{width:500px;height:500px;background:#003580;opacity:.15;top:-150px;left:-150px;animation:pulse 10s ease-in-out infinite;}
+.orb-2{width:350px;height:350px;background:#00c8ff;opacity:.1;bottom:-100px;right:-100px;animation:pulse 7s ease-in-out infinite 3s;}
+.orb-3{width:250px;height:250px;background:#7000ff;opacity:.08;top:50%;left:50%;transform:translate(-50%,-50%);animation:pulse 12s ease-in-out infinite 1s;}
+@keyframes pulse{0%,100%{transform:scale(1);opacity:.12}50%{transform:scale(1.15);opacity:.22}}
+.orb-3{animation:pulse3 12s ease-in-out infinite 1s;}
+@keyframes pulse3{0%,100%{transform:translate(-50%,-50%) scale(1);opacity:.08}50%{transform:translate(-50%,-50%) scale(1.15);opacity:.14}}
+
+/* ===== LAYOUT ===== */
+.atmo-shell {
+  position:relative;
+  z-index:10;
+  width:100%;
+  max-width:1080px;
+  animation:shellIn .8s cubic-bezier(.16,1,.3,1) both;
+}
+@keyframes shellIn{from{opacity:0;transform:translateY(40px) scale(.97)}to{opacity:1;transform:none}}
+
+/* Global header */
+.global-header {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:0 4px 20px;
+  border-bottom:1px solid var(--border);
+  margin-bottom:20px;
+}
+.logo {
+  font-family:'Orbitron',monospace;
+  font-weight:900;
+  font-size:22px;
+  letter-spacing:8px;
+  color:var(--cyan);
+  text-shadow:0 0 20px var(--cyan-glow),0 0 60px rgba(0,245,255,.2);
+}
+.logo span{color:rgba(255,255,255,.4);font-size:10px;letter-spacing:4px;display:block;margin-top:-2px;font-weight:400;}
+.header-meta {
+  display:flex;
+  align-items:center;
+  gap:20px;
+}
+.live-indicator {
+  display:flex;
+  align-items:center;
+  gap:7px;
+  font-size:10px;
+  letter-spacing:3px;
+  color:var(--text-dim);
+}
+.status-dot {
+  width:7px;height:7px;border-radius:50%;
+  background:var(--green);
+  box-shadow:0 0 10px var(--green);
+  animation:blink 2s ease-in-out infinite;
+}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+.clock-display {
+  font-family:'Orbitron',monospace;
+  font-size:14px;
+  letter-spacing:2px;
+  color:var(--white);
+}
+.date-display {
+  font-size:10px;
+  letter-spacing:2px;
+  color:var(--text-dim);
+  text-align:right;
+}
+
+/* City switcher tabs */
+.city-tabs {
+  display:flex;
+  gap:6px;
+  margin-bottom:20px;
+  flex-wrap:wrap;
+}
+.city-tab {
+  padding:8px 18px;
+  border:1px solid var(--border);
+  background:var(--panel);
+  color:var(--text-dim);
+  font-family:'Share Tech Mono',monospace;
+  font-size:11px;
+  letter-spacing:3px;
+  cursor:pointer;
+  transition:all .2s;
+  position:relative;
+  text-transform:uppercase;
+  clip-path:polygon(8px 0%,100% 0%,100% 100%,0% 100%,0% 8px);
+}
+.city-tab:hover{border-color:var(--cyan-mid);color:var(--cyan);background:var(--cyan-dim);}
+.city-tab.active{
+  border-color:var(--cyan);
+  color:#fff;
+  background:rgba(0,245,255,.1);
+  box-shadow:0 0 14px rgba(0,245,255,.15),inset 0 0 14px rgba(0,245,255,.05);
+}
+.city-tab.active::before{
+  content:'';
+  position:absolute;
+  bottom:-1px;left:0;right:0;
+  height:2px;
+  background:var(--cyan);
+  box-shadow:0 0 10px var(--cyan);
+}
+.city-tab .city-temp {
+  font-family:'Orbitron',monospace;
+  font-size:12px;
+  font-weight:600;
+  color:inherit;
+  margin-left:8px;
+}
+
+/* Loading */
+#loading {
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:100px 30px;gap:20px;
+}
+.spinner-ring {
+  width:56px;height:56px;
+  border:2px solid var(--border);
+  border-top-color:var(--cyan);
+  border-radius:50%;
+  animation:spin .9s linear infinite;
+  box-shadow:0 0 24px var(--cyan-dim),inset 0 0 24px var(--cyan-dim);
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-text {
+  font-family:'Orbitron',monospace;
+  font-size:11px;
+  letter-spacing:4px;
+  color:var(--text-dim);
+  animation:textFade 1.5s ease-in-out infinite;
+}
+.loading-sub{font-size:10px;letter-spacing:2px;color:var(--text-muted);}
+@keyframes textFade{0%,100%{opacity:.4}50%{opacity:1}}
+
+/* Error */
+#error-state{display:none;padding:60px 24px;text-align:center;}
+.error-icon{font-size:48px;color:var(--red);text-shadow:0 0 24px var(--red);margin-bottom:16px;}
+.error-msg{font-size:12px;letter-spacing:3px;color:var(--red);}
+.retry-btn {
+  margin-top:20px;display:inline-block;
+  padding:10px 24px;border:1px solid var(--red);
+  color:var(--red);font-family:'Share Tech Mono',monospace;
+  font-size:11px;letter-spacing:3px;cursor:pointer;
+  background:rgba(255,60,95,.08);transition:all .2s;
+}
+.retry-btn:hover{background:rgba(255,60,95,.2);}
+
+/* ===== MAIN DATA LAYOUT ===== */
+#data-section{display:none;animation:fadeUp .5s ease both;}
+@keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+
+.main-grid {
+  display:grid;
+  grid-template-columns:1fr 340px;
+  grid-template-rows:auto auto;
+  gap:12px;
+}
+
+/* Primary card */
+.primary-card {
+  background:var(--panel);
+  border:1px solid var(--border);
+  position:relative;
+  overflow:hidden;
+  padding:28px 28px 24px;
+  backdrop-filter:blur(20px);
+  grid-row:span 2;
+}
+.primary-card::before,.primary-card::after,.c-br,.c-bl{
+  content:'';position:absolute;width:22px;height:22px;z-index:20;
+}
+.primary-card::before{top:0;left:0;border-top:2px solid var(--cyan);border-left:2px solid var(--cyan);}
+.primary-card::after{top:0;right:0;border-top:2px solid var(--cyan);border-right:2px solid var(--cyan);}
+.c-br{bottom:0;right:0;border-bottom:2px solid var(--cyan);border-right:2px solid var(--cyan);}
+.c-bl{bottom:0;left:0;border-bottom:2px solid var(--cyan);border-left:2px solid var(--cyan);}
+
+.primary-card .bg-texture {
+  position:absolute;
+  inset:0;
+  background:radial-gradient(ellipse at 20% 50%, rgba(0,100,200,.08) 0%, transparent 60%),
+             radial-gradient(ellipse at 80% 20%, rgba(0,245,255,.04) 0%, transparent 50%);
+  pointer-events:none;
+}
+
+.location-row {
+  display:flex;align-items:center;gap:8px;margin-bottom:4px;
+}
+.location-row i{font-size:16px;color:var(--cyan);}
+.location-name {
+  font-family:'Orbitron',monospace;
+  font-weight:600;font-size:15px;letter-spacing:3px;color:var(--white);
+}
+.location-meta {
+  font-size:10px;letter-spacing:2px;color:var(--text-muted);margin-bottom:2px;
+}
+.condition-label {
+  font-family:'Rajdhani',sans-serif;
+  font-size:16px;font-weight:500;letter-spacing:4px;
+  color:var(--text-dim);text-transform:uppercase;margin-bottom:20px;
+}
+
+.temp-block {
+  display:flex;align-items:flex-start;gap:0;margin:10px 0 0;
+}
+.temp-value {
+  font-family:'Orbitron',monospace;font-weight:900;font-size:110px;line-height:1;
+  color:#fff;
+  text-shadow:0 0 50px rgba(0,245,255,.5),0 0 100px rgba(0,245,255,.15);
+  letter-spacing:-4px;
+}
+.temp-unit{
+  font-family:'Orbitron',monospace;font-size:28px;font-weight:400;
+  color:var(--cyan);margin-top:18px;
+}
+.temp-range {
+  display:flex;gap:16px;margin-bottom:6px;
+}
+.temp-hi,.temp-lo {
+  font-size:11px;letter-spacing:2px;color:var(--text-dim);
+}
+.temp-hi span{color:#ff8c6e;}
+.temp-lo span{color:#6ec4ff;}
+.feels-like{font-size:11px;color:var(--text-dim);letter-spacing:2px;margin-bottom:22px;}
+.feels-like em{color:var(--cyan);font-style:normal;}
+
+.aqi-row{display:flex;gap:10px;align-items:center;margin-bottom:24px;flex-wrap:wrap;}
+.aqi-badge {
+  display:inline-flex;align-items:center;gap:7px;
+  padding:5px 14px;border:1px solid;
+  font-size:11px;letter-spacing:2px;text-transform:uppercase;
+}
+.aqi-badge.good{border-color:var(--green);color:var(--green);background:var(--green-dim);}
+.aqi-badge.moderate{border-color:var(--amber);color:var(--amber);background:var(--amber-dim);}
+.aqi-badge.bad{border-color:var(--red);color:var(--red);background:rgba(255,60,95,.08);}
+.aqi-dot{width:5px;height:5px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor;}
+.uv-pill{
+  display:inline-flex;align-items:center;gap:7px;
+  padding:5px 14px;border:1px solid var(--violet);
+  color:var(--violet);background:rgba(191,111,255,.08);
+  font-size:11px;letter-spacing:2px;
+}
+
+.divider{border:none;height:1px;background:linear-gradient(90deg,transparent,var(--border),transparent);margin:20px 0;}
+
+/* Stats grid */
+.stats-grid {
+  display:grid;grid-template-columns:repeat(3,1fr);
+  gap:1px;background:var(--border);border:1px solid var(--border);
+  margin-bottom:20px;
+}
+.stat-cell {
+  background:var(--bg);padding:14px 10px;text-align:center;
+  position:relative;overflow:hidden;transition:background .2s;cursor:default;
+}
+.stat-cell:hover{background:var(--cyan-dim);}
+.stat-cell::after{
+  content:'';position:absolute;bottom:0;left:0;right:0;height:2px;
+  background:var(--cyan);transform:scaleX(0);transition:transform .3s;
+}
+.stat-cell:hover::after{transform:scaleX(1);}
+.stat-label{font-size:8px;letter-spacing:2px;color:var(--text-muted);text-transform:uppercase;margin-bottom:5px;}
+.stat-value{font-family:'Orbitron',monospace;font-weight:600;font-size:16px;color:#fff;text-shadow:0 0 10px rgba(0,245,255,.3);}
+.stat-icon{font-size:14px;color:var(--cyan);margin-bottom:4px;display:block;}
+.stat-sub{font-size:9px;color:var(--text-muted);margin-top:3px;letter-spacing:1px;}
+
+/* Sun bar */
+.sun-bar-wrap{margin-bottom:18px;}
+.sun-bar-header{display:flex;justify-content:space-between;margin-bottom:8px;}
+.sun-label{font-size:10px;letter-spacing:2px;color:var(--text-dim);}
+.sun-label em{color:var(--amber);font-style:normal;}
+.sun-track{position:relative;height:6px;background:rgba(255,183,0,.1);border:1px solid rgba(255,183,0,.2);}
+.sun-fill{
+  height:100%;
+  background:linear-gradient(90deg,rgba(255,183,0,.3),var(--amber));
+  transition:width .8s ease;
+}
+.sun-cursor{
+  position:absolute;top:50%;transform:translate(-50%,-50%);
+  width:12px;height:12px;border-radius:50%;
+  background:var(--amber);
+  box-shadow:0 0 12px var(--amber),0 0 24px rgba(255,183,0,.4);
+}
+
+/* Pressure gauge */
+.pressure-row{
+  display:flex;align-items:center;gap:16px;margin-bottom:20px;
+}
+.pressure-arc{position:relative;width:80px;height:50px;flex-shrink:0;}
+.pressure-arc svg{overflow:visible;}
+.pressure-value{
+  font-family:'Orbitron',monospace;font-weight:600;font-size:13px;color:#fff;
+}
+.pressure-label{font-size:9px;letter-spacing:2px;color:var(--text-muted);}
+.pressure-trend{font-size:10px;letter-spacing:1px;margin-top:3px;}
+.trend-rising{color:var(--green);}
+.trend-falling{color:var(--red);}
+.trend-stable{color:var(--text-dim);}
+
+/* ===== SIDE PANELS ===== */
+.side-panel {
+  background:var(--panel);
+  border:1px solid var(--border);
+  position:relative;overflow:hidden;
+  display:flex;flex-direction:column;
+}
+.panel-header {
+  padding:12px 16px;
+  border-bottom:1px solid var(--border2);
+  display:flex;align-items:center;justify-content:space-between;
+  background:rgba(0,245,255,.04);
+}
+.panel-title{
+  font-family:'Orbitron',monospace;font-size:10px;font-weight:600;
+  letter-spacing:4px;color:var(--text-dim);text-transform:uppercase;
+}
+.panel-icon{font-size:14px;color:var(--cyan);}
+.panel-body{padding:14px 16px;flex:1;}
+
+/* Hourly forecast */
+.hourly-scroll{
+  display:flex;gap:10px;overflow-x:auto;padding-bottom:6px;
+}
+.hourly-scroll::-webkit-scrollbar{height:2px;}
+.hourly-scroll::-webkit-scrollbar-track{background:var(--border2);}
+.hourly-scroll::-webkit-scrollbar-thumb{background:var(--cyan-mid);}
+
+.hour-item{
+  flex-shrink:0;text-align:center;
+  padding:10px 12px;
+  border:1px solid var(--border2);
+  background:var(--bg2);
+  transition:all .2s;cursor:default;
+  min-width:60px;
+}
+.hour-item:hover{border-color:var(--cyan-mid);background:var(--cyan-dim);}
+.hour-time{font-size:9px;letter-spacing:2px;color:var(--text-muted);}
+.hour-icon{font-size:18px;margin:6px 0 4px;}
+.hour-temp{font-family:'Orbitron',monospace;font-size:13px;font-weight:600;color:#fff;}
+.hour-rain{font-size:9px;color:#6ec4ff;margin-top:3px;letter-spacing:1px;}
+
+/* Radar / mini stat grid */
+.mini-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.mini-stat{
+  padding:12px;background:var(--bg2);
+  border:1px solid var(--border2);transition:background .2s;
+}
+.mini-stat:hover{background:var(--cyan-dim);}
+.mini-stat-label{font-size:8px;letter-spacing:2px;color:var(--text-muted);text-transform:uppercase;margin-bottom:6px;}
+.mini-stat-value{font-family:'Orbitron',monospace;font-size:18px;font-weight:700;color:#fff;}
+.mini-stat-sub{font-size:9px;color:var(--text-dim);margin-top:3px;letter-spacing:1px;}
+.mini-stat-bar{height:3px;background:var(--border2);margin-top:6px;}
+.mini-stat-bar-fill{height:100%;transition:width .8s ease;}
+
+/* Humidity bar fill color */
+.bar-blue{background:linear-gradient(90deg,rgba(0,245,255,.3),var(--cyan));}
+.bar-green{background:linear-gradient(90deg,rgba(57,255,138,.3),var(--green));}
+.bar-amber{background:linear-gradient(90deg,rgba(255,183,0,.3),var(--amber));}
+.bar-violet{background:linear-gradient(90deg,rgba(191,111,255,.3),var(--violet));}
+
+/* Daily forecast */
+.daily-row{
+  display:flex;align-items:center;gap:10px;
+  padding:10px 0;border-bottom:1px solid var(--border2);
+}
+.daily-row:last-child{border-bottom:none;}
+.daily-day{font-size:10px;letter-spacing:2px;color:var(--text-dim);width:36px;flex-shrink:0;}
+.daily-icon{font-size:20px;flex-shrink:0;}
+.daily-desc{font-size:10px;color:var(--text-muted);letter-spacing:1px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.daily-temps{display:flex;gap:8px;flex-shrink:0;}
+.daily-hi{font-family:'Orbitron',monospace;font-size:12px;color:var(--white);}
+.daily-lo{font-family:'Orbitron',monospace;font-size:12px;color:var(--text-dim);}
+.daily-bar-wrap{flex:1;height:3px;background:var(--border2);position:relative;}
+.daily-bar-inner{position:absolute;height:100%;background:linear-gradient(90deg,#6ec4ff,#ff8c6e);}
+.daily-rain-chance{font-size:9px;color:#6ec4ff;width:28px;text-align:right;flex-shrink:0;}
+
+/* Wind compass */
+.compass-wrap{display:flex;align-items:center;gap:16px;}
+.compass{
+  position:relative;width:80px;height:80px;flex-shrink:0;
+}
+.compass-ring{
+  width:80px;height:80px;border-radius:50%;
+  border:1px solid var(--border);
+  position:relative;display:flex;align-items:center;justify-content:center;
+}
+.compass-ring::before{
+  content:'N S';
+  position:absolute;top:4px;left:50%;transform:translateX(-50%);
+  font-size:8px;letter-spacing:1px;color:var(--text-muted);
+}
+.compass-arrow{
+  position:absolute;
+  width:2px;height:28px;
+  top:50%;left:50%;
+  transform-origin:bottom center;
+  background:linear-gradient(to top,var(--red),transparent);
+  border-radius:2px;
+  transition:transform 1s cubic-bezier(.34,1.56,.64,1);
+}
+.compass-arrow::after{
+  content:'';position:absolute;top:-3px;left:50%;transform:translateX(-50%);
+  width:6px;height:6px;border-radius:50%;
+  background:var(--red);box-shadow:0 0 10px var(--red);
+}
+.compass-dot{
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  width:8px;height:8px;border-radius:50%;
+  background:var(--cyan);box-shadow:0 0 10px var(--cyan);
+  z-index:2;
+}
+.compass-labels{position:absolute;inset:0;}
+.compass-labels span{
+  position:absolute;font-size:8px;color:var(--text-muted);letter-spacing:1px;
+}
+.cl-n{top:3px;left:50%;transform:translateX(-50%);color:var(--red);}
+.cl-s{bottom:3px;left:50%;transform:translateX(-50%);}
+.cl-e{right:3px;top:50%;transform:translateY(-50%);}
+.cl-w{left:3px;top:50%;transform:translateY(-50%);}
+.wind-data-text{flex:1;}
+.wind-speed-big{font-family:'Orbitron',monospace;font-size:28px;font-weight:700;color:#fff;line-height:1;}
+.wind-speed-unit{font-size:10px;color:var(--text-dim);letter-spacing:2px;}
+.wind-dir-text{font-size:11px;color:var(--cyan);letter-spacing:2px;margin-top:4px;}
+.wind-gust{font-size:10px;color:var(--text-muted);margin-top:6px;letter-spacing:1px;}
+
+/* Alert bar */
+.alert-bar{
+  background:rgba(255,183,0,.08);
+  border:1px solid rgba(255,183,0,.3);
+  padding:8px 14px;
+  display:none;align-items:center;gap:10px;
+  font-size:10px;letter-spacing:2px;color:var(--amber);
+  margin-bottom:12px;
+}
+.alert-bar i{font-size:14px;}
+
+/* Bottom footer row */
+.bottom-row{
+  display:grid;grid-template-columns:1fr 1fr 1fr;
+  gap:12px;margin-top:12px;
+}
+.bottom-card{
+  background:var(--panel);
+  border:1px solid var(--border);
+  padding:16px;
+  position:relative;overflow:hidden;
+}
+
+/* Global footer */
+.global-footer{
+  display:flex;justify-content:space-between;align-items:center;
+  margin-top:20px;padding-top:16px;
+  border-top:1px solid var(--border2);
+}
+.footer-text{font-size:10px;letter-spacing:3px;color:var(--text-muted);}
+.signal-bars{display:flex;align-items:flex-end;gap:3px;height:14px;}
+.signal-bars span{
+  width:3px;background:var(--cyan);border-radius:1px;opacity:.4;
+  animation:sigPulse 1.8s ease-in-out infinite;
+}
+.signal-bars span:nth-child(1){height:4px;animation-delay:0s;}
+.signal-bars span:nth-child(2){height:7px;animation-delay:.15s;}
+.signal-bars span:nth-child(3){height:10px;animation-delay:.3s;}
+.signal-bars span:nth-child(4){height:14px;animation-delay:.45s;}
+@keyframes sigPulse{0%,100%{opacity:.4}50%{opacity:1}}
+
+/* ===== RESPONSIVE ===== */
+@media(max-width:860px){
+  .main-grid{grid-template-columns:1fr;}
+  .primary-card{grid-row:auto;}
+  .bottom-row{grid-template-columns:1fr 1fr;}
+}
+@media(max-width:560px){
+  .temp-value{font-size:80px;}
+  .bottom-row{grid-template-columns:1fr;}
+}
+
+/* Glitch animation for temp */
+@keyframes glitch {
+  0%{clip-path:inset(0 0 95% 0);transform:translate(-3px)}
+  5%{clip-path:inset(0 0 95% 0);transform:translate(3px)}
+  10%{clip-path:inset(95% 0 0 0);transform:translate(-3px)}
+  15%{clip-path:inset(0);transform:translate(0)}
+  100%{clip-path:inset(0);transform:translate(0)}
+}
+</style>
+</head>
+<body>
+
+<div class="orb orb-1"></div>
+<div class="orb orb-2"></div>
+<div class="orb orb-3"></div>
+
+<div class="atmo-shell">
+
+  <!-- Global header -->
+  <div class="global-header">
+    <div class="logo">
+      ATMO
+      <span>ATMOSPHERIC INTELLIGENCE SYSTEM</span>
+    </div>
+    <div class="header-meta">
+      <div class="live-indicator">
+        <div class="status-dot"></div>
+        LIVE FEED
+      </div>
+      <div>
+        <div class="clock-display" id="clock">--:--:--</div>
+        <div class="date-display" id="date-display">--</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Alert bar -->
+  <div class="alert-bar" id="alert-bar">
+    <i class="ri-alert-line"></i>
+    <span id="alert-text">—</span>
+  </div>
+
+  <!-- City tabs -->
+  <div class="city-tabs" id="city-tabs">
+    <!-- Populated by JS -->
+  </div>
+
+  <!-- Loading -->
+  <div id="loading">
+    <div class="spinner-ring"></div>
+    <div class="loading-text">ACQUIRING SIGNAL</div>
+    <div class="loading-sub" id="loading-sub">INITIALIZING...</div>
+  </div>
+
+  <!-- Error -->
+  <div id="error-state">
+    <div class="error-icon"><i class="ri-satellite-line"></i></div>
+    <div class="error-msg">SIGNAL LOST — CONNECTION FAILED</div>
+    <div class="retry-btn" onclick="retryAll()">RETRY ACQUISITION</div>
+  </div>
+
+  <!-- Data -->
+  <div id="data-section">
+    <div class="main-grid">
+
+      <!-- Primary card -->
+      <div class="primary-card">
+        <div class="bg-texture"></div>
+        <div class="c-br"></div>
+        <div class="c-bl"></div>
+
+        <div class="location-row">
+          <i class="ri-map-pin-2-fill"></i>
+          <span class="location-name" id="loc-name">—</span>
+        </div>
+        <div class="location-meta" id="loc-meta">—</div>
+        <div class="condition-label" id="condition-text">—</div>
+
+        <div class="temp-block">
+          <div class="temp-value" id="temp-val">—</div>
+          <div class="temp-unit">°C</div>
+        </div>
+        <div class="temp-range">
+          <div class="temp-hi">H: <span id="temp-hi">—</span>°</div>
+          <div class="temp-lo">L: <span id="temp-lo">—</span>°</div>
+        </div>
+        <div class="feels-like">FEELS LIKE <em id="feels-val">—</em>°C &nbsp;|&nbsp; DEWPOINT <em id="dewpoint-val">—</em>°C</div>
+
+        <div class="aqi-row">
+          <div id="aqi-badge" class="aqi-badge good">
+            <span class="aqi-dot"></span>
+            <span id="aqi-text">—</span>
+          </div>
+          <div id="uv-pill" class="uv-pill">
+            <i class="ri-sun-line"></i>
+            <span id="uv-text">UV —</span>
+          </div>
+        </div>
+
+        <hr class="divider">
+
+        <!-- Stats grid -->
+        <div class="stats-grid" id="stats-grid">
+          <div class="stat-cell">
+            <span class="stat-icon"><i class="ri-windy-line"></i></span>
+            <div class="stat-label">Wind</div>
+            <div class="stat-value" id="wind-val">—</div>
+            <div class="stat-sub" id="wind-dir">—</div>
+          </div>
+          <div class="stat-cell">
+            <span class="stat-icon"><i class="ri-drop-line"></i></span>
+            <div class="stat-label">Humidity</div>
+            <div class="stat-value" id="hum-val">—</div>
+            <div class="stat-sub" id="hum-sub">—</div>
+          </div>
+          <div class="stat-cell">
+            <span class="stat-icon"><i class="ri-eye-line"></i></span>
+            <div class="stat-label">Visibility</div>
+            <div class="stat-value" id="vis-val">—</div>
+            <div class="stat-sub">KM RANGE</div>
+          </div>
+          <div class="stat-cell">
+            <span class="stat-icon"><i class="ri-cloud-line"></i></span>
+            <div class="stat-label">Cloud Cover</div>
+            <div class="stat-value" id="cloud-val">—</div>
+            <div class="stat-sub">% COVERAGE</div>
+          </div>
+          <div class="stat-cell">
+            <span class="stat-icon"><i class="ri-temp-hot-line"></i></span>
+            <div class="stat-label">Pressure</div>
+            <div class="stat-value" id="pressure-val">—</div>
+            <div class="stat-sub">MB</div>
+          </div>
+          <div class="stat-cell">
+            <span class="stat-icon"><i class="ri-raindrops-line"></i></span>
+            <div class="stat-label">Precip</div>
+            <div class="stat-value" id="precip-val">—</div>
+            <div class="stat-sub">MM</div>
+          </div>
+        </div>
+
+        <!-- Sun arc -->
+        <div class="sun-bar-wrap">
+          <div class="sun-bar-header">
+            <div class="sun-label">SUNRISE <em id="sunrise-val">—</em></div>
+            <div class="sun-label">SOLAR ARC</div>
+            <div class="sun-label">SUNSET <em id="sunset-val">—</em></div>
+          </div>
+          <div class="sun-track">
+            <div class="sun-fill" id="sun-fill" style="width:0%"></div>
+            <div class="sun-cursor" id="sun-cursor" style="left:0%"></div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Side panel 1: Hourly -->
+      <div class="side-panel">
+        <div class="panel-header">
+          <div class="panel-title">HOURLY FORECAST</div>
+          <i class="ri-time-line panel-icon"></i>
+        </div>
+        <div class="panel-body">
+          <div class="hourly-scroll" id="hourly-scroll">—</div>
+        </div>
+      </div>
+
+      <!-- Side panel 2: Wind compass + extra -->
+      <div class="side-panel">
+        <div class="panel-header">
+          <div class="panel-title">WIND & ATMOSPHERE</div>
+          <i class="ri-compass-3-line panel-icon"></i>
+        </div>
+        <div class="panel-body">
+          <div class="compass-wrap" style="margin-bottom:18px;">
+            <div class="compass">
+              <div class="compass-ring">
+                <div class="compass-labels">
+                  <span class="cl-n">N</span>
+                  <span class="cl-s">S</span>
+                  <span class="cl-e">E</span>
+                  <span class="cl-w">W</span>
+                </div>
+                <div class="compass-arrow" id="compass-arrow" style="transform:translateX(-50%) rotate(0deg) translateY(-100%)"></div>
+                <div class="compass-dot"></div>
+              </div>
+            </div>
+            <div class="wind-data-text">
+              <div class="wind-speed-big" id="wind-big">—</div>
+              <div class="wind-speed-unit">KM/H</div>
+              <div class="wind-dir-text" id="wind-dir-text">—</div>
+              <div class="wind-gust" id="wind-gust">GUST: — km/h</div>
+            </div>
+          </div>
+          <div class="mini-stats">
+            <div class="mini-stat">
+              <div class="mini-stat-label">Humidity</div>
+              <div class="mini-stat-value" id="m-hum">—</div>
+              <div class="mini-stat-sub">PERCENT</div>
+              <div class="mini-stat-bar"><div class="mini-stat-bar-fill bar-blue" id="bar-hum" style="width:0%"></div></div>
+            </div>
+            <div class="mini-stat">
+              <div class="mini-stat-label">UV Index</div>
+              <div class="mini-stat-value" id="m-uv">—</div>
+              <div class="mini-stat-sub" id="m-uv-label">—</div>
+              <div class="mini-stat-bar"><div class="mini-stat-bar-fill bar-amber" id="bar-uv" style="width:0%"></div></div>
+            </div>
+            <div class="mini-stat">
+              <div class="mini-stat-label">Cloud Cover</div>
+              <div class="mini-stat-value" id="m-cloud">—</div>
+              <div class="mini-stat-sub">PERCENT</div>
+              <div class="mini-stat-bar"><div class="mini-stat-bar-fill bar-violet" id="bar-cloud" style="width:0%"></div></div>
+            </div>
+            <div class="mini-stat">
+              <div class="mini-stat-label">Visibility</div>
+              <div class="mini-stat-value" id="m-vis">—</div>
+              <div class="mini-stat-sub">KM</div>
+              <div class="mini-stat-bar"><div class="mini-stat-bar-fill bar-green" id="bar-vis" style="width:0%"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Daily forecast row -->
+    <div class="bottom-row">
+
+      <div class="bottom-card" style="grid-column:span 2 / span 2;">
+        <div class="panel-header" style="margin:-16px -16px 14px;">
+          <div class="panel-title">7-DAY FORECAST</div>
+          <i class="ri-calendar-line panel-icon"></i>
+        </div>
+        <div id="daily-forecast">—</div>
+      </div>
+
+      <div class="bottom-card">
+        <div class="panel-header" style="margin:-16px -16px 14px;">
+          <div class="panel-title">AIR QUALITY</div>
+          <i class="ri-lungs-line panel-icon"></i>
+        </div>
+        <div id="aqi-details">—</div>
+      </div>
+
+    </div>
+
+    <!-- Global footer -->
+    <div class="global-footer">
+      <div class="footer-text">ATMO v2.0 · WEATHERAPI · LIVE DATA</div>
+      <div style="display:flex;align-items:center;gap:16px;">
+        <div class="footer-text" id="last-updated">LAST SYNC: —</div>
+        <div class="signal-bars">
+          <span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /data-section -->
+
+</div><!-- /atmo-shell -->
+
+<script src="./script.js"></script>
+<script>
+function updateClock() {
+  const now = new Date();
+  document.getElementById('clock').textContent = now.toLocaleTimeString('en-US',{hour12:false});
+  document.getElementById('date-display').textContent = now.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}).toUpperCase();
+}
+setInterval(updateClock,1000);
+updateClock();
+</script>
+</body>
+</html>
